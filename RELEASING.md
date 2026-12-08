@@ -41,7 +41,7 @@ Pre-releases such as `v0.3.0-rc.1` work too.
 
 ## One-time setup
 
-These steps are already done for this repository and are listed for reference.
+Do these once per repository.
 
 ### Signing key
 

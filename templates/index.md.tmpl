@@ -34,6 +34,16 @@ export BW_CLIENTID=user.xxxx BW_CLIENTSECRET=xxxx BW_PASSWORD=xxxx
 terraform apply
 ```
 
+### In CI and other automation
+
+Use an API key with the master password, both from your CI secret store. Also set `app_data_dir` to a directory of its own, so the provider's CLI login stays separate from any other `bw` use on the machine:
+
+```terraform
+provider "bitwarden" {
+  app_data_dir = "${path.root}/.bitwarden"
+}
+```
+
 ~> Every `bw unlock` invalidates the previous session key. If the provider unlocks with `master_password`, a `BW_SESSION` exported in your terminal stops working. To keep it, pass that session to the provider instead.
 
 ## Example Usage
