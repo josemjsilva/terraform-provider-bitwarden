@@ -64,6 +64,10 @@ func New(ctx context.Context, opts Options) (*Client, error) {
 		if opts.ClientID == "" || opts.ClientSecret == "" {
 			return nil, errors.New("the bw CLI is not logged in: set client_id and client_secret, or run `bw login` first")
 		}
+		// Check before logging in, so a missing password doesn't leave a login behind.
+		if opts.MasterPassword == "" {
+			return nil, errors.New("logging in with an API key also needs master_password: Bitwarden uses it to decrypt the vault")
+		}
 		if opts.ServerURL != "" {
 			if _, err := c.run(ctx, nil, nil, "config", "server", opts.ServerURL); err != nil {
 				return nil, fmt.Errorf("setting server url: %w", err)
