@@ -54,3 +54,25 @@ resource "bitwarden_item" "deploy_key" {
   name    = "GitHub deploy key"
   ssh_key = { private_key = tls_private_key.deploy.private_key_openssh }
 }
+
+# Store an item in an organization (shared) vault instead of your personal one.
+data "bitwarden_organization" "team" {
+  name = "Acme Engineering"
+}
+
+data "bitwarden_collection" "prod" {
+  organization_id = data.bitwarden_organization.team.id
+  name            = "Infra/Prod"
+}
+
+resource "bitwarden_item" "shared_api_key" {
+  type            = "login"
+  name            = "Payments API"
+  organization_id = data.bitwarden_organization.team.id
+  collection_ids  = [data.bitwarden_collection.prod.id]
+
+  login = {
+    username = "payments-service"
+    password = var.payments_api_key
+  }
+}

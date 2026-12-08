@@ -136,7 +136,10 @@ func (p *bitwardenProvider) Resources(_ context.Context) []func() resource.Resou
 }
 
 func (p *bitwardenProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return nil
+	return []func() datasource.DataSource{
+		NewOrganizationDataSource,
+		NewCollectionDataSource,
+	}
 }
 
 func withEnv(v types.String, env string) string {

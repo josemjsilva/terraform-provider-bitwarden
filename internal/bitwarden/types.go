@@ -69,3 +69,14 @@ func DecodeItem(raw map[string]any) (*Item, error) {
 	}
 	return &it, nil
 }
+
+type Organization struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type Collection struct {
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationId"`
+	Name           string `json:"name"`
+}

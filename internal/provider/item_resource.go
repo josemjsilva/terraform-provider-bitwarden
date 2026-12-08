@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -74,23 +73,30 @@ func (r *itemResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"notes":     optStr("Free-form notes. This is the content of a secure note.", true),
 			"folder_id": optStr("ID of the folder that holds the item.", false),
 			"organization_id": schema.StringAttribute{
-				Description: "Organization that owns the item. Requires `collection_ids`. Changing it recreates the item.",
-				Optional:    true,
+				Description: "Organization vault to store the item in; omit for your personal vault. Requires `collection_ids`. " +
+					"Setting it on an existing personal item moves the item into the organization in place. " +
+					"Changing or removing it recreates the item, because Bitwarden can't move items out of an organization.",
+				Optional: true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.AlsoRequires(path.MatchRoot("collection_ids")),
 				},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIf(
+					func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+						resp.RequiresReplace = !req.StateValue.IsNull()
+					},
+					"Moving an item out of an organization recreates it.",
+					"Moving an item out of an organization recreates it.",
+				)},
 			},
 			"collection_ids": schema.SetAttribute{
-				Description: "Organization collections the item belongs to. Changing them recreates the item.",
+				Description: "Collections of the organization that the item belongs to (at least one). Changes are applied in place.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
 					setvalidator.AlsoRequires(path.MatchRoot("organization_id")),
 				},
-				PlanModifiers: []planmodifier.Set{setplanmodifier.RequiresReplace()},
 			},
 			"favorite": schema.BoolAttribute{
 				Description: "Mark the item as a favorite.",
@@ -327,9 +333,32 @@ func (r *itemResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}
+	id := plan.ID.ValueString()
+
+	// A plain edit ignores organization and collection changes; they have
+	// their own CLI commands.
+	if !plan.OrganizationID.IsNull() {
+		var collectionIDs []string
+		resp.Diagnostics.Append(plan.CollectionIDs.ElementsAs(ctx, &collectionIDs, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		var err error
+		switch {
+		case state.OrganizationID.IsNull():
+			_, err = r.client.MoveItem(ctx, id, plan.OrganizationID.ValueString(), collectionIDs)
+		case !plan.CollectionIDs.Equal(state.CollectionIDs):
+			_, err = r.client.EditItemCollections(ctx, id, plan.OrganizationID.ValueString(), collectionIDs)
+		}
+		if err != nil {
+			resp.Diagnostics.AddError("Error moving item", err.Error())
+			return
+		}
+	}
+
 	// Start from the current item so unmanaged data (password history,
 	// passkeys, attachments, linked fields) survives the edit.
-	raw, err := r.client.GetItem(ctx, plan.ID.ValueString())
+	raw, err := r.client.GetItem(ctx, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading item before update", err.Error())
 		return
@@ -338,7 +367,7 @@ func (r *itemResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	updated, err := r.client.EditItem(ctx, plan.ID.ValueString(), raw)
+	updated, err := r.client.EditItem(ctx, id, raw)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating item", err.Error())
 		return
