@@ -265,3 +265,55 @@ func (c *Client) DeleteItem(ctx context.Context, id string, permanent bool) erro
 	_, err := c.run(ctx, nil, nil, args...)
 	return err
 }
+
+func (c *Client) ListOrganizations(ctx context.Context) ([]Organization, error) {
+	b, err := c.run(ctx, nil, nil, "list", "organizations")
+	if err != nil {
+		return nil, err
+	}
+	var orgs []Organization
+	return orgs, json.Unmarshal(b, &orgs)
+}
+
+func (c *Client) ListCollections(ctx context.Context, organizationID string) ([]Collection, error) {
+	b, err := c.run(ctx, nil, nil, "list", "collections", "--organizationid", organizationID)
+	if err != nil {
+		return nil, err
+	}
+	var cols []Collection
+	return cols, json.Unmarshal(b, &cols)
+}
+
+// MoveItem moves a personal item into an organization, keeping its ID and
+// history. Bitwarden can't move items back out of an organization.
+func (c *Client) MoveItem(ctx context.Context, id, organizationID string, collectionIDs []string) (map[string]any, error) {
+	in, err := encode(collectionIDs)
+	if err != nil {
+		return nil, err
+	}
+	b, err := c.run(ctx, in, nil, "move", id, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	return out, json.Unmarshal(b, &out)
+}
+
+// EditItemCollections sets an organization item's collections. A plain item
+// edit ignores collection changes. The list must not be empty: an item in no
+// collection becomes invisible to the CLI.
+func (c *Client) EditItemCollections(ctx context.Context, id, organizationID string, collectionIDs []string) (map[string]any, error) {
+	if len(collectionIDs) == 0 {
+		return nil, errors.New("an organization item must belong to at least one collection")
+	}
+	in, err := encode(collectionIDs)
+	if err != nil {
+		return nil, err
+	}
+	b, err := c.run(ctx, in, nil, "edit", "item-collections", id, "--organizationid", organizationID)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	return out, json.Unmarshal(b, &out)
+}
