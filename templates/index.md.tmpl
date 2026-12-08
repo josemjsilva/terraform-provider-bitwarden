@@ -1,0 +1,47 @@
+---
+page_title: "Provider: Bitwarden"
+description: |-
+  Manage folders and items in a Bitwarden vault through the official bw CLI.
+---
+
+# Bitwarden Provider
+
+Manage folders and items (logins, secure notes, cards, identities and SSH keys) in a [Bitwarden](https://bitwarden.com) vault.
+
+The provider drives the official [Bitwarden CLI](https://bitwarden.com/help/cli/), which must be installed on the machine running Terraform. It works with bitwarden.com, the EU cloud and self-hosted servers.
+
+## Authentication
+
+On startup the provider checks `bw status` and does only what's needed:
+
+| CLI state | Provide |
+|---|---|
+| Unlocked | `session` / `BW_SESSION` |
+| Logged in, locked | `master_password` / `BW_PASSWORD` |
+| Logged out | `client_id` + `client_secret` (`BW_CLIENTID` / `BW_CLIENTSECRET`) and `master_password` |
+
+Reuse a session from your terminal:
+
+```shell
+export BW_SESSION=$(bw unlock --raw)
+terraform apply
+```
+
+Or log in with a [personal API key](https://bitwarden.com/help/personal-api-key/). The CLI still needs the master password to decrypt the vault:
+
+```shell
+export BW_CLIENTID=user.xxxx BW_CLIENTSECRET=xxxx BW_PASSWORD=xxxx
+terraform apply
+```
+
+~> Every `bw unlock` invalidates the previous session key. If the provider unlocks with `master_password`, a `BW_SESSION` exported in your terminal stops working. To keep it, pass that session to the provider instead.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Security
+
+Item secrets are stored in the Terraform state. They're masked in plan output, but the state file holds them in plain text, so keep state in an encrypted backend with restricted access.
+
+{{ .SchemaMarkdown | trimspace }}

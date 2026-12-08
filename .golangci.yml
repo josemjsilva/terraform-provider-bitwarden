@@ -1,0 +1,23 @@
+version: "2"
+
+linters:
+  enable:
+    - errorlint
+    - forcetypeassert
+    - gosec
+    - misspell
+    - unconvert
+    - unparam
+  exclusions:
+    rules:
+      # The provider's whole job is to run the user-configured bw binary.
+      - linters: [gosec]
+        text: "G204"
+      # A panic is an acceptable test failure.
+      - linters: [forcetypeassert]
+        path: _test\.go
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
